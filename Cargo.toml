@@ -1,0 +1,13 @@
+[package]
+name = "aruanbox"
+version = "0.1.0"
+edition = "2024"
+repository = "https://github.com/aruantec/AES_DOS"
+description = "Original real-mode DOS PC emulator for AES Oxide"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+bincode = "1.3.3"
+font8x8 = "0.3.1"
+zip = { version = "9.0.2", default-features = false, features = ["deflate"] }
+crc32fast = "1"
