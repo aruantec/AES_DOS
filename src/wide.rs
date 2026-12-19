@@ -2,6 +2,18 @@
 use super::cpu::{Op, Op::*};
 use super::*;
 impl Machine {
+    /// True when a 66 prefix changes the instruction's operand size.
+    /// Byte-sized forms and fixed-size opcodes ignore the prefix, so they
+    /// fall back to the normal decode instead of erroring.
+    pub(crate) fn wide_applies(op: u8) -> bool {
+        matches!(
+            op,
+            0x0f | 0x40..=0x4f | 0x50..=0x5f | 0x60 | 0x61 | 0x68 | 0x69 | 0x6a | 0x6b
+                | 0x81 | 0x83 | 0x85 | 0x87 | 0x89 | 0x8b..=0x8f | 0x90..=0x99
+                | 0x9c | 0x9d | 0xa1 | 0xa3 | 0xa5 | 0xa9 | 0xab | 0xad | 0xb8..=0xbf | 0xc1
+                | 0xc7 | 0xd1 | 0xd3 | 0xf7 | 0xff
+        ) || (op < 0x3e && op & 1 == 1)
+    }
     fn dword(&self, o: Op) -> u32 {
         match o {
             Reg(i) => self.r[i] as u32 | ((self.high[i] as u32) << 16),
@@ -134,7 +146,7 @@ impl Machine {
 
     pub(crate) fn wide(&mut self, op: u8, seg: Option<usize>, rep: u8, start: u16) -> Res<()> {
         let reg = Reg((op & 7) as usize);
-        let ds = self.s[seg.unwrap_or(DS)];
+        let ds = self.seg(seg);
         match op {
             0..=0x3d if matches!(op & 7, 1 | 3 | 5) => {
                 let k = (op >> 3) as usize;
@@ -188,6 +200,112 @@ impl Machine {
                         let (g, o, _) = self.decode(seg);
                         self.imul32(g, self.dword(Reg(g)), self.dword(o));
                     }
+                    0x00 => {
+                        let (k, o, _) = self.decode(seg);
+                        match k {
+                            0 | 1 => self.store32(o, 0),
+                            2 | 3 => (),
+                            _ => self.flag(ZF, true),
+                        }
+                    }
+                    0x40..=0x4f => {
+                        let (g, o, _) = self.decode(seg);
+                        if self.cond(ext) {
+                            let v = self.dword(o);
+                            self.store32(Reg(g), v);
+                        }
+                    }
+                    0x90..=0x9f => {
+                        // SETcc into a byte regardless of operand size.
+                        let (_, o, _) = self.decode(seg);
+                        self.write(o, false, self.cond(ext) as u16)
+                    }
+                    0x01 => {
+                        let (k, o, _) = self.decode(seg);
+                        if let Mem(a) = o {
+                            if k < 2 {
+                                for j in 0..10 {
+                                    self.vwrite(a + j, if j < 2 { 0xff } else { 0 })
+                                }
+                            }
+                        } else if k == 4 {
+                            self.store32(o, 0x12);
+                        }
+                    }
+                    0xb0 | 0xb1 => {
+                        let (g, o, _) = self.decode(seg);
+                        if ext == 0xb0 {
+                            let dst = self.read(o, false);
+                            self.alu(7, dst, self.get8(0) as u16, false);
+                            if self.flags & ZF != 0 {
+                                let v = self.read(Reg(g), false);
+                                self.write(o, false, v)
+                            } else {
+                                self.set8(0, dst as u8)
+                            }
+                        } else {
+                            let dst = self.dword(o);
+                            let acc = self.dword(Reg(AX));
+                            self.alu32(7, o, acc);
+                            if self.flags & ZF != 0 {
+                                let v = self.dword(Reg(g));
+                                self.store32(o, v)
+                            } else {
+                                self.store32(Reg(AX), dst)
+                            }
+                        }
+                    }
+                    0xb2 | 0xb4 | 0xb5 => {
+                        let (g, o, _) = self.decode(seg);
+                        if let Mem(a) = o {
+                            let sreg = self.word(a + 2);
+                            self.store32(Reg(g), self.word(a) as u32);
+                            match ext {
+                                0xb2 => self.s[SS] = sreg,
+                                0xb4 => self.fs = sreg,
+                                _ => self.gs = sreg,
+                            }
+                        }
+                    }
+                    0xba => {
+                        let (k, o, _) = self.decode(seg);
+                        let imm = self.fetch();
+                        let dst = match o {
+                            Mem(a) => {
+                                Mem(a.wrapping_add_signed(((imm >> 5) * 4) as isize) & 0xfffff)
+                            }
+                            _ => o,
+                        };
+                        let mask = 1u32 << (imm & 31);
+                        let value = self.dword(dst);
+                        self.flag(CF, value & mask != 0);
+                        match k {
+                            5 => self.store32(dst, value | mask),
+                            6 => self.store32(dst, value & !mask),
+                            7 => self.store32(dst, value ^ mask),
+                            _ => (),
+                        }
+                    }
+                    0xbc | 0xbd => {
+                        let (g, o, _) = self.decode(seg);
+                        let v = self.dword(o);
+                        self.flag(ZF, v == 0);
+                        if v != 0 {
+                            let bits = if ext == 0xbc {
+                                v.trailing_zeros()
+                            } else {
+                                31 - v.leading_zeros()
+                            };
+                            self.store32(Reg(g), bits);
+                        }
+                    }
+                    0xc1 => {
+                        let (g, o, _) = self.decode(seg);
+                        let a = self.dword(o);
+                        let b = self.dword(Reg(g));
+                        self.alu32(0, o, b);
+                        self.store32(Reg(g), a);
+                    }
                     0x80..=0x8f => {
                         let displacement = self.fetch32();
                         if self.cond(ext) {
@@ -196,6 +314,56 @@ impl Machine {
                     }
                     _ => return Err(format!("Unsupported 386 opcode 66 0f {ext:02x}")),
                 }
+            }
+            0x60 => {
+                let sp = self.dword(Reg(SP));
+                for j in 0..8 {
+                    let v = if j == 4 { sp } else { self.dword(Reg(j)) };
+                    self.push((v >> 16) as u16);
+                    self.push(v as u16);
+                }
+            }
+            0x61 => {
+                for j in (0..8).rev() {
+                    let v = self.pop() as u32 | ((self.pop() as u32) << 16);
+                    if j != 4 {
+                        self.store32(Reg(j), v)
+                    }
+                }
+            }
+            0x8c => {
+                let (g, o, _) = self.decode(seg);
+                let v = self.sreg(g) as u32;
+                self.store32(o, v);
+            }
+            0x8d => {
+                let (g, _, off) = self.decode(seg);
+                self.store32(Reg(g), off as u32);
+            }
+            0x8e => {
+                let (g, o, _) = self.decode(seg);
+                let v = self.read(o, true);
+                self.set_seg(g, v);
+            }
+            0x8f => {
+                let (k, o, _) = self.decode(seg);
+                if k == 0 {
+                    let v = self.pop() as u32 | ((self.pop() as u32) << 16);
+                    self.store32(o, v);
+                } else {
+                    return Err(format!("Unsupported 386 opcode 66 8f /{k}"));
+                }
+            }
+            0x90..=0x97 => {
+                let g = (op & 7) as usize;
+                let a = self.dword(Reg(0));
+                let b = self.dword(Reg(g));
+                self.store32(Reg(0), b);
+                self.store32(Reg(g), a);
+            }
+            0xa9 => {
+                let imm = self.fetch32();
+                self.alu32(4, Reg(0), imm);
             }
             0x69 | 0x6b => {
                 let (g, o, _) = self.decode(seg);

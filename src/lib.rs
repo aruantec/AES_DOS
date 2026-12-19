@@ -8,6 +8,7 @@ mod video;
 mod sound;
 mod hardware;
 mod wide;
+mod fpu;
 use bincode::Options;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -160,6 +161,14 @@ pub struct Machine {
     address32: bool,
     #[serde(skip)]
     hw: hardware::Hardware,
+    #[serde(skip)]
+    fs: u16,
+    #[serde(skip)]
+    gs: u16,
+    #[serde(skip)]
+    fpu: fpu::Fpu,
+    #[serde(skip)]
+    pit2: sound::PitRead,
 }
 impl Machine {
     /// Cheap catalog check without extracting the archive or running code.
@@ -298,7 +307,7 @@ impl Machine {
             ..Default::default()
         };
         m.mode(3);
-        m.put(0x410, 0x21);
+        m.put(0x410, 0x23);
         m.put(0x413, 640);
         m.put(0x41a, 30);
         m.put(0x41c, 30);
@@ -378,13 +387,23 @@ impl Machine {
         Ok(m)
     }
     pub fn save_state(&self) -> Vec<u8> {
-        let mut out = b"ABOX\x03".to_vec();
-        bincode::serialize_into(&mut out, &(self, &self.sound, &self.hw)).unwrap();
+        let mut out = b"ABOX\x04".to_vec();
+        bincode::serialize_into(&mut out, &(self, &self.sound, &self.hw, &self.fpu)).unwrap();
         out
     }
     pub fn load_state(&mut self, bytes: &[u8]) -> Res<()> {
         let options = bincode::DefaultOptions::new().with_fixint_encoding().with_limit(96 << 20);
-        let state: Self = if let Some(data) = bytes.strip_prefix(b"ABOX\x03") {
+        let state: Self = if let Some(data) = bytes.strip_prefix(b"ABOX\x04") {
+            let (mut state, sound, hw, fpu): (Self, sound::Sound, hardware::Hardware, fpu::Fpu) =
+                options.deserialize(data).map_err(|e| e.to_string())?;
+            if !sound.valid() || !hw.valid() || !fpu.valid() {
+                return Err("Invalid DOS device state".into());
+            }
+            state.sound = sound;
+            state.hw = hw;
+            state.fpu = fpu;
+            state
+        } else if let Some(data) = bytes.strip_prefix(b"ABOX\x03") {
             let (mut state, sound, hw): (Self, sound::Sound, hardware::Hardware) =
                 options.deserialize(data).map_err(|e| e.to_string())?;
             if !sound.valid() || !hw.valid() { return Err("Invalid DOS device state".into()); }
@@ -412,7 +431,7 @@ impl Machine {
             || state
                 .handles
                 .values()
-                .any(|(n, _)| !state.files.contains_key(n))
+                .any(|(n, _)| !n.starts_with('\x01') && !state.files.contains_key(n))
         {
             return Err("Incompatible AruanBox state".into());
         }
@@ -498,6 +517,7 @@ impl Machine {
                 }
             }
             self.timer += 1193182;
+            self.pit2.advance(self.pit);
             if self.timer >= 48000 * 65536u32 {
                 self.timer -= 48000 * 65536u32;
                 self.ticks = self.ticks.wrapping_add(1);
@@ -537,5 +557,28 @@ impl Machine {
             }
         }
         self.frames = self.frames.wrapping_add(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn older_state_formats_still_load() {
+        let mut m = Machine::from_bytes("A.COM", vec![0xcd, 0x20]).unwrap();
+        m.run_frame(&mut Vec::new());
+        // Version 3 payload: machine + audio + video hardware, no FPU.
+        let mut v3 = b"ABOX\x03".to_vec();
+        bincode::serialize_into(&mut v3, &(&m, &m.sound, &m.hw)).unwrap();
+        let mut target = Machine::from_bytes("A.COM", vec![0xcd, 0x20]).unwrap();
+        target.load_state(&v3).unwrap();
+        assert_eq!(target.frames, 1);
+        // Version 4 keeps the FPU block and reads back identically.
+        let v4 = target.save_state();
+        assert!(v4.starts_with(b"ABOX\x04"));
+        let mut other = Machine::from_bytes("A.COM", vec![0xcd, 0x20]).unwrap();
+        other.load_state(&v4).unwrap();
+        assert_eq!(other.save_state(), v4);
     }
 }

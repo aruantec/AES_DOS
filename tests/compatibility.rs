@@ -20,7 +20,14 @@ fn remapped_keyboard_and_video_bios() {
         "{}",
         m.debug_report()
     );
-    assert!(execute(&[0xcd, 0xef]).fault.is_some());
+    // An unclaimed vector points at the IRET stub, so the call returns to
+    // the next instruction instead of stopping the program.
+    let after = execute(&[0xcd, 0xef, 0xb8, b'X', 14, 0xcd, 0x10, 0xcd, 0x20]);
+    assert!(
+        after.exited && after.fault.is_none() && after.text().starts_with('X'),
+        "{}",
+        after.debug_report()
+    );
 }
 
 #[test]

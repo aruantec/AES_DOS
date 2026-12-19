@@ -88,6 +88,74 @@ fn silent_game_stays_silent() {
 }
 
 #[test]
+fn fm_rhythm_mode_plays_percussion() {
+    let mut code = vec![];
+    let mut write = |r: u8, v: u8| {
+        out(&mut code, 0x388, r);
+        out(&mut code, 0x389, v);
+    };
+    // Bass drum = channel 6 operators at register slots 0x10 and 0x13.
+    for (r, v) in [
+        (0x30, 0x01),
+        (0x33, 0x21),
+        (0x50, 0x10),
+        (0x53, 0x00),
+        (0x70, 0xf0),
+        (0x73, 0xf0),
+        (0x90, 0x05),
+        (0x93, 0x05),
+        (0xa6, 0x44),
+        (0xb6, 0x32),
+        (0xbd, 0x20), // rhythm mode on
+        (0xbd, 0x30), // rhythm + bass drum key bit
+    ] {
+        write(r, v);
+    }
+    drop(write);
+    let mut m = start(code);
+    let mut samples = vec![];
+    m.run_frame(&mut samples);
+    assert!(m.fault.is_none(), "{}", m.debug_report());
+    assert!(m.audio_sources() & 2 != 0);
+    assert!(samples.iter().any(|&v| v.abs() > 100), "rhythm drum was silent");
+}
+
+#[test]
+fn fm_release_decays_to_silence() {
+    let mut code = vec![];
+    let write = |code: &mut Vec<u8>, r: u8, v: u8| {
+        out(code, 0x388, r);
+        out(code, 0x389, v);
+    };
+    for (r, v) in [
+        (0x20, 0x01),
+        (0x23, 0x21),
+        (0x40, 0x10),
+        (0x60, 0xf0),
+        (0x63, 0xf0),
+        (0x80, 0x0f),
+        (0x83, 0x0f),
+        (0xa0, 0x44),
+        (0xb0, 0x32), // key on
+    ] {
+        write(&mut code, r, v);
+    }
+    // Let the attack finish inside the first frame before releasing.
+    code.extend([0xB9, 0x00, 0x50, 0x49, 0x75, 0xFD]); // MOV CX,5000h; DEC CX; JNZ
+    write(&mut code, 0xb0, 0x12); // key off -> release at rate 15
+    let mut m = start(code);
+    let mut samples = vec![];
+    m.run_frame(&mut samples);
+    assert!(m.audio_sources() & 2 != 0, "voice never sounded");
+    assert!(samples.iter().any(|&v| v.abs() > 100), "attack produced no signal");
+    for _ in 0..60 {
+        m.run_frame(&mut samples);
+    }
+    // The release ramp has run out: silence, and no voice stays active.
+    assert!(samples.iter().all(|&v| v == 0), "voice did not decay to silence");
+}
+
+#[test]
 #[ignore = "ARUANBOX_FM points to Air Bucks v1.2"]
 fn air_bucks_fm() {
     let path = std::env::var("ARUANBOX_FM").unwrap();

@@ -40,28 +40,43 @@ State compatibility is experimental.
 
 ## Coverage
 
-* 20-bit segmented memory, 8086 integer execution, selected 186 and 386
-  real-mode instructions (including dword shifts, rotates, bit operations,
-  multiply/divide and sign/zero extension), software interrupts and saved
+* 20-bit segmented memory, 8086 integer execution, 186 and 386 real-mode
+  instructions: 32-bit operand and address forms (including PUSHAD, LEA
+  r32, moffs32, CMOVcc, BOUND, BSWAP, bit test/scan, XADD and CMPXCHG),
+  FS/GS segment registers and overrides, software interrupts and saved
   BIOS vectors invoked through alternate interrupt numbers.
-* COM and relocated MZ images, DOS file handles, seeking, memory blocks,
-  simple find-first/next, BIOS keyboard and video calls, clock ticks.
+* An 8087/387 math coprocessor subset: FLD/FST/FSTP in 32-, 64- and
+  80-bit formats, FILD/FIST/FISTP, arithmetic, comparisons (FCOM/FUCOM/
+  FCOMI and status word bits), FLDCW/FNSTCW, FNSTSW AX, the loading
+  constants and the common transcendental operations. The exception
+  model is not modelled; values are carried as host doubles.
+* COM and relocated MZ images, DOS file handles (including duplication of
+  the console handles), seeking, memory blocks, simple find-first/next,
+  BIOS keyboard and video calls, clock ticks. The DOS clock advances on
+  the 60 Hz frame clock and starts at 12:00:00.
+* Unclaimed BIOS vectors return to the caller like an IRET stub; break,
+  critical-error and disk interrupts (INT 23h/24h/25h/26h) no longer stop
+  a session.
 * Text, CGA, partial planar EGA/VGA, packed VGA mode 13h, DAC writes,
-  PIT channel 0 music timing and channel 2 PC speaker.
-* 48 kHz stereo output mixing the speaker, approximate nine-channel
-  AdLib melodic FM and Sound Blaster 2.0 unsigned 8-bit mono playback.
+  PIT channel 0 music timing and channel 2 PC speaker. The PIT counters
+  can be read back: latched or live, with byte or word access, counting
+  down at the 1.193182 MHz clock from the programmed divisor.
+* 48 kHz stereo output mixing the speaker, a nine-channel AdLib OPL2 FM
+  implementation (dB-linear envelopes in attenuation units, key scaling
+  rates with KSR, AM/VIB modulation, four waveforms and rhythm/percussion
+  mode) and Sound Blaster 2.0 unsigned 8-bit mono playback.
   The guest environment sets `BLASTER=A220 I5 D1 T3`. If a game asks for
   settings, select AdLib for music and Sound Blaster at 220h, IRQ 5,
   DMA 1 for effects. No host configuration files are modified.
-  State format 2 includes the audio hardware and reads version 1 saves.
-  Dump reports include a three-bit source mask (PCM, FM, speaker).
+  State format 4 includes the audio hardware and FPU and reads the older
+  formats. Dump reports include a three-bit source mask (PCM, FM, speaker).
 * The host calls `Machine::run_frame` at 60 Hz. A fixed instruction
   budget bounds guest work per frame. Use `Machine::dimensions` and
   `Machine::render` for packed 0xRRGGBB pixels.
 
-This is a first real-mode implementation. Protected mode, DPMI,
-DOS extenders, x87 arithmetic, full VGA register semantics, 16-bit or ADPCM sound,
-OPL percussion mode, MIDI, disk images and CD-ROMs are unsupported. Timing is approximate.
+This is a real-mode implementation. Protected mode, DPMI, DOS extenders,
+full VGA register semantics, 16-bit or ADPCM sound, MIDI, disk images and
+CD-ROMs are unsupported. Timing is approximate.
 A child EXEC can replace the active program, without a return to the
 parent. BIOS fonts, code pages, mouse and keyboard handling are partial.
 ZIPs have a 64 MiB uncompressed budget and an 8192-entry limit.

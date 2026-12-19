@@ -46,22 +46,39 @@ impl Machine {
             0x10 => self.bios_video(),
             0x11 => self.r[AX] = self.word(0x410),
             0x12 => self.r[AX] = 640,
-            0x13 | 0x15 => {
+            0x13 => {
                 self.flag(CF, true);
                 self.set8(4, 0x86)
             }
+            0x14 | 0x17 => {
+                // Serial and printer ports: report "device not ready".
+                self.flag(CF, false);
+                self.set8(4, 0x90)
+            }
+            0x15 => match ah {
+                0x88 => self.r[AX] = 0,
+                0xc0 | 0xc1 => self.set8(4, 0),
+                _ => {
+                    self.flag(CF, true);
+                    self.set8(4, 0x86)
+                }
+            },
             0x16 => match ah {
-                0 | 16 => {
+                0 | 0x10 => {
                     let v = self.key_read(false);
                     if !self.waiting {
                         self.r[AX] = v
                     }
                 }
-                1 | 17 => {
+                1 | 0x11 => {
                     let v = self.key_read(true);
                     self.r[AX] = v
                 }
                 2 | 18 => self.r[AX] = self.mem[0x417] as u16,
+                5 => {
+                    let v = self.key_read(true);
+                    self.r[AX] = v >> 8;
+                }
                 _ => (),
             },
             0x1a => {
@@ -111,8 +128,18 @@ impl Machine {
                 _ => (),
             },
             0x67 => self.ems(),
-            0x2a | 0x28 | 0x1c | 3 => (),
-            _ => return Err(format!("Unhandled INT {n:02X} AX={:04X}", self.r[AX])),
+            0x25 | 0x26 => {
+                // Absolute disk read/write: the virtual drive has no sectors.
+                // Real DOS leaves the pushed flags on the stack for the caller.
+                self.push(self.flags);
+                self.flag(CF, true);
+                self.set8(4, 2);
+                self.set8(0, 1)
+            }
+            // Break, critical-error and idle handlers return to the caller.
+            0x23 | 0x24 | 0x2a | 0x28 | 0x1c | 3 => (),
+            // Unknown BIOS vectors behave like a bare IRET stub.
+            _ => (),
         }
         Ok(())
     }
@@ -209,9 +236,14 @@ impl Machine {
                 self.set8(0, 6)
             }
             0x2c => {
-                let cs = self.cycles / 48000;
-                self.r[CX] = 0x0c00 + (cs / 6000 % 60) as u16;
-                self.r[DX] = ((cs / 100 % 60) as u16) << 8 | (cs % 100) as u16
+                // The DOS clock runs on the 60 Hz frame clock, not on the
+                // instruction budget. It starts at 12:00:00 so a program
+                // sampling two reads never sees an all-zero time.
+                let f = self.frames + 12 * 3600 * 60;
+                let secs = f / 60;
+                let hs = (f % 60) * 100 / 60;
+                self.r[CX] = (((secs / 3600) % 24) as u16) << 8 | ((secs / 60) % 60) as u16;
+                self.r[DX] = ((secs % 60) as u16) << 8 | hs as u16
             }
             0x2f => {
                 self.s[ES] = (self.dta / 16) as u16;
@@ -258,11 +290,56 @@ impl Machine {
                 self.handles.remove(&bx);
             }
             0x3f | 0x40 => {
-                if bx == 1 || bx == 2 {
+                if bx == 0 && ah == 0x3f {
+                    let mut n = 0;
+                    while n < cx {
+                        let Some(v) = self.keys.pop_front() else {
+                            break;
+                        };
+                        self.mem[(a + n) & 0xfffff] = v as u8;
+                        n += 1;
+                    }
+                    if n == 0 {
+                        self.waiting = true;
+                    }
+                    self.r[AX] = n as u16
+                } else if bx == 1 || bx == 2 {
                     for j in 0..cx {
                         self.tty(self.mem[(a + j) & 0xfffff])
                     }
                     self.r[AX] = cx as u16
+                } else if let Some(name) = self
+                    .handles
+                    .get(&bx)
+                    .map(|(n, _)| n.clone())
+                    .filter(|n| n.starts_with('\x01'))
+                {
+                    let console = if name == "\x012" || name == "\x013" || name == "\x014" {
+                        1
+                    } else {
+                        0
+                    };
+                    if console == 1 || bx == 1 {
+                        for j in 0..cx {
+                            self.tty(self.mem[(a + j) & 0xfffff])
+                        }
+                        self.r[AX] = cx as u16
+                    } else if ah == 0x3f {
+                        let mut n = 0;
+                        while n < cx {
+                            let Some(v) = self.keys.pop_front() else {
+                                break;
+                            };
+                            self.mem[(a + n) & 0xfffff] = v as u8;
+                            n += 1;
+                        }
+                        if n == 0 {
+                            self.waiting = true;
+                        }
+                        self.r[AX] = n as u16
+                    } else {
+                        self.fail(6)
+                    }
                 } else if let Some((name, pos)) = self.handles.get(&bx).cloned() {
                     let size = self.files[&name].len();
                     let n = if ah == 0x3f {
@@ -338,6 +415,28 @@ impl Machine {
                 }
             }
             0x44 => self.r[DX] = if bx < 5 { 0x80d3 } else { 2 },
+            0x45 | 0x46 => {
+                let src = if ah == 0x45 { bx } else { self.r[CX] };
+                let dst = if ah == 0x45 {
+                    (5..=255u16).find(|h| !self.handles.contains_key(h))
+                } else {
+                    Some(self.r[CX])
+                };
+                // The standard handles are devices, not files: give the copy
+                // a synthetic console entry so write/read route to the screen.
+                let entry = if src < 5 {
+                    Some((format!("\x01{}", src + 1), 0))
+                } else {
+                    self.handles.get(&src).cloned()
+                };
+                match (entry, dst) {
+                    (Some(entry), Some(h)) => {
+                        self.handles.insert(h, entry);
+                        self.r[AX] = h
+                    }
+                    _ => self.fail(6),
+                }
+            }
             0x47 => {
                 let a = addr(self.s[DS], self.r[SI]);
                 for (i, b) in self.cwd.bytes().take(63).chain([0]).enumerate() {

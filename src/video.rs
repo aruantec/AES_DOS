@@ -143,15 +143,28 @@ impl Machine {
                     (self.video.pal[i / 3] & !(255 << k)) | (((x as u32 & 63) * 255 / 63) << k);
                 self.video.dac = (i + 1) % 768
             }
-            0x43 if x >> 6 == 2 => self.hi = false,
+            0x43 if x >> 6 == 2 => {
+                self.hi = false;
+                let access = (x >> 4) & 3;
+                if access == 0 {
+                    self.pit2.latch();
+                } else {
+                    self.pit2.access = access;
+                    self.pit2.read_hi = false;
+                }
+            }
             0x40 | 0x43 | 2 | 3 | 0xa..=0xc | 0x220..=0x22f | 0x388..=0x389 => self.sound.write(port, x, old),
             0x42 => {
+                let full = self.pit2.access == 3;
                 self.pit = if self.hi {
                     (self.pit & 255) | ((x as u16) << 8)
                 } else {
                     (self.pit & 0xff00) | x as u16
                 };
-                self.hi = !self.hi
+                self.hi = !self.hi;
+                if !full || !self.hi {
+                    self.pit2.reload(self.pit)
+                }
             }
             _ => (),
         }
@@ -169,7 +182,8 @@ impl Machine {
             0x3da | 0x3ba => {
                 ((self.cycles / 8) & 1) as u16 | if self.cycles % 80000 > 74000 { 8 } else { 0 }
             }
-            0x40 => self.cycles as u8 as u16,
+            0x40 => self.sound.pit_read() as u16,
+            0x42 => self.pit2.read() as u16,
             0x60 => {
                 let v = self.ports[96];
                 self.ports[96] = 0;
