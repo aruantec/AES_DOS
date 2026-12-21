@@ -8,7 +8,6 @@ version = "0.1.0"
 dependencies = [
  "bincode",
  "crc32fast",
- "font8x8",
  "serde",
  "zip",
 ]
@@ -78,12 +77,6 @@ checksum = "626d4928326b646e70f65ed36fc7cf9f206bdb68a0019ee7c6b4709da4e084c4"
 dependencies = [
  "zlib-rs",
 ]
-
-[[package]]
-name = "font8x8"
-version = "0.3.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "875488b8711a968268c7cf5d139578713097ca4635a76044e8fe8eedf831d07e"
 
 [[package]]
 name = "getrandom"

@@ -5,6 +5,7 @@ mod cpu;
 mod fcb;
 mod dos;
 mod video;
+mod font;
 mod sound;
 mod hardware;
 mod wide;

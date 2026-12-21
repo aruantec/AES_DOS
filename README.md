@@ -7,7 +7,10 @@ sibling checkout directory is **AruanDOS** and the Cargo package is
 The CPU interpreter, devices, executable loader and operating system services
 are original Rust implementations. There is no external emulator, DOS
 installation, BIOS ROM, host shell or native execution of guest programs.
-Dependencies supply ZIP decompression, CRC, bitmap glyphs and serialization.
+The built-in 8×8 typeface covers the 256 code page 437 slots, including
+line drawing and shading. Text mode, graphics text and the BIOS character
+pointer share the same glyphs. Dependencies supply ZIP decompression,
+CRC and serialization.
 
 ## Running
 
@@ -116,3 +119,17 @@ PPM frames set `ARUANBOX_PREVIEW` to an existing output directory.
 * [ISA DMA channels](https://wiki.osdev.org/ISA_DMA)
 * [AdLib registers](https://moddingwiki.shikadi.net/wiki/OPL_chip)
 * [PC programmable interval timer](https://wiki.osdev.org/Programmable_Interval_Timer)
+
+## License
+
+Copyright (c) 2026 aruantec
+
+The original code in this revision is available under the
+[PolyForm Noncommercial License 1.0.0](LICENSE). You can use, modify
+and share it for noncommercial purposes under those terms. Include the
+[license text or its URL](https://polyformproject.org/licenses/noncommercial/1.0.0)
+and any required notices when sharing copies.
+
+For commercial use outside the license, contact [aruantec](https://www.aruantec.com/).
+Earlier releases retain their original terms. Third-party material remains
+under its own licenses.

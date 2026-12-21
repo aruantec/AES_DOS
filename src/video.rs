@@ -1,5 +1,4 @@
 use super::*;
-use font8x8::{BASIC_FONTS, UnicodeFonts};
 const EGA: [u32; 16] = [
     0, 0xaa, 0xaa00, 0xaaaa, 0xaa0000, 0xaa00aa, 0xaa5500, 0xaaaaaa, 0x555555, 0x5555ff, 0x55ff55,
     0x55ffff, 0xff5555, 0xff55ff, 0xffff55, 0xffffff,
@@ -39,15 +38,7 @@ impl Video {
         self.base() + (p as usize & 7) * self.cols() * 512 / 10
     }
     fn glyph(ch: u8) -> [u8; 8] {
-        match ch {
-            176 => [85, 0, 170, 0, 85, 0, 170, 0],
-            177 => [85, 170, 85, 170, 85, 170, 85, 170],
-            178 => [119, 221, 119, 221, 119, 221, 119, 221],
-            219 => [255; 8],
-            179 | 186 => [24; 8],
-            196 | 205 => [0, 0, 0, 255, 255, 0, 0, 0],
-            _ => BASIC_FONTS.get(ch as char).unwrap_or([0; 8]),
-        }
+        crate::font::GLYPHS[ch as usize]
     }
 }
 impl Machine {
@@ -456,6 +447,61 @@ impl Machine {
                 _ => 0,
             };
             *p = self.video.pal[c as usize]
+        }
+    }
+}
+
+#[cfg(test)]
+mod font_tests {
+    use super::*;
+
+    #[test]
+    fn bios_text_and_graphics_use_the_same_font() {
+        let mut m = Machine::from_bytes("TEXT.COM", vec![0xcd, 0x20]).unwrap();
+        m.mode(3);
+        let mut frame = Vec::new();
+        let base = m.video.base();
+        for ch in 0..=255u8 {
+            let at = base + ch as usize * 2;
+            m.mem[at] = ch;
+            m.mem[at + 1] = 15;
+        }
+        m.render(&mut frame);
+        let bios = (0..256 * 8).map(|i| m.mem[0xf8000 + i]).collect::<Vec<_>>();
+        for ch in 0..256 {
+            let rows = &bios[ch * 8..ch * 8 + 8];
+            assert_eq!(rows.iter().all(|&b| b == 0), matches!(ch, 0 | 32 | 255), "{ch}");
+            for (dy, row) in rows.iter().enumerate() {
+                let left = (ch / 80 * 8 + dy) * 640 + ch % 80 * 8;
+                for x in 0..8 {
+                    assert_eq!(frame[left + x] != 0, row & (128 >> x) != 0);
+                }
+            }
+        }
+        m.mode(0x13);
+        m.character(0, 0, b'F', Some(15));
+        m.render(&mut frame);
+        for y in 0..8 {
+            for x in 0..8 {
+                assert_eq!(frame[y * 320 + x] != 0, bios[8 * b'F' as usize + y] & (128 >> x) != 0);
+            }
+        }
+    }
+
+    #[test]
+    fn line_joins_and_shading() {
+        let single = Video::glyph(196);
+        let double = Video::glyph(205);
+        assert_ne!(single, double);
+        for (corner, side, top) in [(218, 179, single), (201, 186, double), (213, 179, double), (214, 186, single)] {
+            let rows = Video::glyph(corner);
+            assert_eq!(rows[7], Video::glyph(side)[0]);
+            for i in 0..8 {
+                assert_eq!(rows[i] >> 7, top[i] & 1);
+            }
+        }
+        for (ch, expected) in [(176, 16), (177, 32), (178, 48)] {
+            assert_eq!(Video::glyph(ch).iter().map(|b| b.count_ones()).sum::<u32>(), expected);
         }
     }
 }
