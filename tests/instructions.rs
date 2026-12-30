@@ -1,4 +1,4 @@
-use aruanbox::Machine;
+use aruandos::Machine;
 
 /// Run a COM image for one frame and return the first line of text output.
 fn output(code: &[u8]) -> String {

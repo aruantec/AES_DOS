@@ -1,12 +1,12 @@
-# AruanBox
+# AruanDOS
 
-AruanBox is an experimental DOS PC emulator in Rust for AES Oxide. The
+AruanDOS is an experimental DOS PC emulator in Rust for AES Oxide. The
 sibling checkout directory is **AruanDOS** and the Cargo package is
-**aruanbox**. Its intended upstream is [AES_DOS](https://github.com/aruantec/AES_DOS).
+**aruandos**. Its intended upstream is [AES_DOS](https://github.com/aruantec/AES_DOS).
 
 The CPU interpreter, devices, executable loader and operating system services
 are original Rust implementations. There is no external emulator, DOS
-installation, BIOS ROM, host shell or native execution of guest programs.
+installation, BIOS ROM or host shell.
 The built-in 8×8 typeface covers the 256 code page 437 slots, including
 line drawing and shading. Text mode, graphics text and the BIOS character
 pointer share the same glyphs. Dependencies supply ZIP decompression,
@@ -14,7 +14,7 @@ CRC and serialization.
 
 ## Running
 
-AES automatically selects AruanBox for DOS. Add a ZIP containing the game
+AES automatically selects AruanDOS for DOS. Add a ZIP containing the game
 and its data files, or a self-contained COM or EXE. The loader looks for
 a direct command in a common startup batch file or a BASICA, GWBASIC or QBASIC /RUN launcher, supplies the PSP command
 tail and otherwise ranks executable names. It does not interpret arbitrary
@@ -89,13 +89,13 @@ A rendered menu alone does not establish playability.
 ## Development
 
 Run `cargo test --release` for the self-contained tests. Set
-`ARUANBOX_GAME` to a local Arcade Volleyball ZIP and run
+`ARUANDOS_GAME` to a local Arcade Volleyball ZIP and run
 `cargo test --release --test real_mode -- --include-ignored` for a
-frame comparison across input and state restore. Set `ARUANBOX_BASIC` to an
+frame comparison across input and state restore. Set `ARUANDOS_BASIC` to an
 Aardvark Attack ZIP and run `cargo test --release --test compatibility -- --include-ignored`
 to check the BASIC launcher and input replay.
 
-Set `ARUANBOX_FM` to the Air Bucks v1.2 simulation ZIP and `ARUANBOX_PCM`
+Set `ARUANDOS_FM` to the Air Bucks v1.2 simulation ZIP and `ARUANDOS_PCM`
 to the German Andromedas Erbe Teil 1 (1994) ZIP for the optional audio
 replay checks in `cargo test --release --test audio -- --include-ignored`.
 The probe counts frames containing nonzero output, including device tests.
@@ -104,7 +104,7 @@ This does not prove that a soundtrack or effects are reproduced correctly.
 The headless probe reads one absolute game path per line on stdin.
 `cargo run --release --example probe -- 125` runs each entry for
 up to 125 frames with Enter at frames 60 and 120. To capture final
-PPM frames set `ARUANBOX_PREVIEW` to an existing output directory.
+PPM frames set `ARUANDOS_PREVIEW` to an existing output directory.
 
 ## Public references
 

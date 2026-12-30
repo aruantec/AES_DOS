@@ -1,9 +1,9 @@
-use aruanbox::Machine;
+use aruandos::Machine;
 
 #[test]
-#[ignore = "set ARUANBOX_GAME to Arcade Volleyball (1988)"]
+#[ignore = "set ARUANDOS_GAME to Arcade Volleyball (1988)"]
 fn serve_score_audio_and_clean_court() {
-    let path = std::env::var("ARUANBOX_GAME").unwrap();
+    let path = std::env::var("ARUANDOS_GAME").unwrap();
     let mut m = Machine::load(std::path::Path::new(&path)).unwrap();
     let mut audio = vec![];
     let mut idle = vec![];

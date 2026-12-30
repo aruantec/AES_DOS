@@ -1,4 +1,4 @@
-use aruanbox::Machine;
+use aruandos::Machine;
 
 fn execute(code: &[u8]) -> Machine {
     let mut m = Machine::from_bytes("TEST.COM", code.to_vec()).unwrap();
@@ -70,9 +70,9 @@ fn double_shifts_and_zero_count_carry() {
 }
 
 #[test]
-#[ignore = "ARUANBOX_BASIC points to the local Aardvark Attack ZIP"]
+#[ignore = "ARUANDOS_BASIC points to the local Aardvark Attack ZIP"]
 fn basic_launcher_and_keyboard_replay() {
-    let path = std::env::var("ARUANBOX_BASIC").unwrap();
+    let path = std::env::var("ARUANDOS_BASIC").unwrap();
     let mut m = Machine::load(std::path::Path::new(&path)).unwrap();
     let mut audio = Vec::new();
     for _ in 0..125 {

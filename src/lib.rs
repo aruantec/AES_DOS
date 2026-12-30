@@ -1,4 +1,4 @@
-//! AruanBox. Original real-mode PC interpreter and DOS services.
+//! AruanDOS. Original real-mode PC interpreter and DOS services.
 //! All guest paths address a private in-memory volume. No guest program
 //! or batch file is ever executed by the host.
 mod cpu;
@@ -417,7 +417,7 @@ impl Machine {
             state.sound = sound;
             state
         } else {
-            options.deserialize(bytes.strip_prefix(b"ABOX\x01").ok_or("Invalid AruanBox state")?)
+            options.deserialize(bytes.strip_prefix(b"ABOX\x01").ok_or("Invalid AruanDOS state")?)
                 .map_err(|e| e.to_string())?
         };
         if state.id != self.id
@@ -434,7 +434,7 @@ impl Machine {
                 .values()
                 .any(|(n, _)| !n.starts_with('\x01') && !state.files.contains_key(n))
         {
-            return Err("Incompatible AruanBox state".into());
+            return Err("Incompatible AruanDOS state".into());
         }
         *self = state;
         Ok(())

@@ -1,5 +1,5 @@
 //! Run one or more local games headlessly. No guest files are written.
-use aruanbox::Machine;
+use aruandos::Machine;
 use std::io::BufRead;
 fn main() {
     let frames = std::env::args()
@@ -42,7 +42,7 @@ fn main() {
             }
         }
         m.render(&mut px);
-        if let Ok(dir) = std::env::var("ARUANBOX_PREVIEW") {
+        if let Ok(dir) = std::env::var("ARUANDOS_PREVIEW") {
             let (w, h) = m.dimensions();
             let mut bytes = format!("P6\n{w} {h}\n255\n").into_bytes();
             for c in &px {

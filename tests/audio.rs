@@ -1,4 +1,4 @@
-use aruanbox::Machine;
+use aruandos::Machine;
 
 fn out(code: &mut Vec<u8>, port: u16, value: u8) {
     code.extend([0xba, port as u8, (port >> 8) as u8, 0xb0, value, 0xee]);
@@ -156,9 +156,9 @@ fn fm_release_decays_to_silence() {
 }
 
 #[test]
-#[ignore = "ARUANBOX_FM points to Air Bucks v1.2"]
+#[ignore = "ARUANDOS_FM points to Air Bucks v1.2"]
 fn air_bucks_fm() {
-    let path = std::env::var("ARUANBOX_FM").unwrap();
+    let path = std::env::var("ARUANDOS_FM").unwrap();
     let mut m = Machine::load(std::path::Path::new(&path)).unwrap();
     let mut samples = vec![];
     let mut frames = 0;
@@ -176,9 +176,9 @@ fn air_bucks_fm() {
 }
 
 #[test]
-#[ignore = "ARUANBOX_PCM points to Andromedas Erbe Teil 1 (1994)"]
+#[ignore = "ARUANDOS_PCM points to Andromedas Erbe Teil 1 (1994)"]
 fn andromedas_erbe_pcm() {
-    let path = std::env::var("ARUANBOX_PCM").unwrap();
+    let path = std::env::var("ARUANDOS_PCM").unwrap();
     let mut m = Machine::load(std::path::Path::new(&path)).unwrap();
     let mut samples = vec![];
     let mut frames = 0;

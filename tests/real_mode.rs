@@ -1,4 +1,4 @@
-use aruanbox::Machine;
+use aruandos::Machine;
 
 fn run(bytes: &[u8]) -> Machine {
     let mut m = Machine::from_bytes("TEST.COM", bytes.to_vec()).unwrap();
@@ -76,7 +76,7 @@ fn dos_mouse_and_wait() {
 #[test]
 fn zip_reads_guest_data_without_host_execution() {
     use std::io::Write;
-    let path = std::env::temp_dir().join(format!("aruanbox-{}.zip", std::process::id()));
+    let path = std::env::temp_dir().join(format!("aruandos-{}.zip", std::process::id()));
     let mut z = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
     let opt = zip::write::SimpleFileOptions::default();
     z.start_file("sub/game.com", opt).unwrap();
@@ -98,9 +98,9 @@ fn zip_reads_guest_data_without_host_execution() {
     assert!(m.text().starts_with('Z'), "{}", m.debug_report());
 }
 #[test]
-#[ignore = "set ARUANBOX_GAME to an Arcade Volleyball ZIP"]
+#[ignore = "set ARUANDOS_GAME to an Arcade Volleyball ZIP"]
 fn volleyball_replay() {
-    let path = std::env::var("ARUANBOX_GAME").unwrap();
+    let path = std::env::var("ARUANDOS_GAME").unwrap();
     let mut m = Machine::load(std::path::Path::new(&path)).unwrap();
     let mut audio = vec![];
     for _ in 0..120 {
@@ -134,7 +134,7 @@ fn volleyball_replay() {
 #[test]
 fn batch_arguments_go_into_guest_psp() {
     use std::io::Write;
-    let path = std::env::temp_dir().join(format!("aruanbox-bat-{}.zip", std::process::id()));
+    let path = std::env::temp_dir().join(format!("aruandos-bat-{}.zip", std::process::id()));
     let mut z = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
     let opt = zip::write::SimpleFileOptions::default();
     z.start_file("GO.BAT", opt).unwrap();
